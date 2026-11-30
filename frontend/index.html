@@ -493,6 +493,12 @@
             <input type="checkbox" id="setAutostart">
             <span>开机自动启动<em>用计划任务 + 最高权限：登录后静默启动，不弹 UAC</em></span>
           </label>
+          <!-- 静默启动 = 开机自启的**参数**（计划任务命令行带 -hidden）：界面起来直接蹲在托盘里。
+               没开自启时它没有意义，所以跟着灰掉（见 app.js 的 syncAutoSilent）。 -->
+          <label class="check">
+            <input type="checkbox" id="setAutoSilent">
+            <span>静默启动（以托盘形态）<em>开机后不弹主窗口，只留托盘图标；要界面就点托盘图标</em></span>
+          </label>
           <div class="input-row">
             <span>启动延迟</span>
             <span class="unit-wrap"><input type="number" min="0" max="600" step="5" class="input input-sm num" id="setAutoDelay"><span class="unit">s</span></span>

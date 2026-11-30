@@ -1600,6 +1600,7 @@ async function refreshState() {
   if (!cbAuto.dataset.busy) {
     cbAuto.checked = !!s.autostart;
   }
+  syncAutoSilent(!!s.autostart, !!s.autostartSilent);
 }
 
 /* ═══════════════ 日志 ═══════════════ */
@@ -2920,6 +2921,17 @@ function setChecked(id, v) {
   const e = document.getElementById(id);
   if (e) e.checked = !!v;
 }
+/* 静默启动是"开机自启"的参数：没开自启时它无从谈起，置灰并保持未勾选的样子。
+   状态以系统（计划任务）为准，回写勾选框 —— 与 setAutostart 同一套做法。 */
+function syncAutoSilent(autoOn, silentOn) {
+  const el = document.getElementById('setAutoSilent');
+  if (!el) return;
+  if (!el.dataset.busy) el.checked = !!silentOn;
+  el.disabled = !autoOn;
+  const lab = el.closest('label');
+  if (lab) lab.style.opacity = autoOn ? '' : '.5';
+}
+
 // syncTrayModeEnabled 开关没开时把“显示内容”置灰（它不是独立的设置，只在开图时有用）。
 function syncTrayModeEnabled() {
   const on = document.getElementById('setTrayTraffic');
@@ -3012,6 +3024,8 @@ async function resetSettings() {
   if (!ok) return;
 
   setChecked('setAutostart', false);
+  setChecked('setAutoSilent', false);
+  syncAutoSilent(false, false);
   setValue('setAutoDelay', 20);
   setChecked('setHostsManage', false);
   setValue('setHostsEntries', '');
@@ -3550,6 +3564,23 @@ function wire() {
       fail(e);
     } finally {
       delete cbAuto.dataset.busy;
+      refreshState();
+    }
+  };
+
+  // 静默启动（开机自启的参数）：一变就重装计划任务
+  const cbSilent = document.getElementById('setAutoSilent');
+  if (cbSilent) cbSilent.onchange = async () => {
+    cbSilent.dataset.busy = '1';
+    try {
+      await call('SetAutostartSilent', cbSilent.checked);
+      toast(cbSilent.checked ? '已改为静默启动' : '已改回正常启动',
+            cbSilent.checked ? '下次开机不弹主窗口，只留托盘图标' : '下次开机照常显示主窗口', 'success');
+    } catch (e) {
+      cbSilent.checked = !cbSilent.checked;   // 回滚
+      fail(e);
+    } finally {
+      delete cbSilent.dataset.busy;
       refreshState();
     }
   };

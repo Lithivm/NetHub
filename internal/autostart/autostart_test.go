@@ -64,8 +64,25 @@ func TestDelaySecondsFromXML(t *testing.T) {
 	}
 }
 
+// 静默启动 = 计划任务命令行带 -hidden（界面进程据此 StartHidden）。
+// 钉两件事：① 带 silent 时确实有 -hidden；② 不带时**不能**有 —— 否则默认就成了静默。
+func TestTaskXMLSilentArg(t *testing.T) {
+	on := taskXML(`C:\a\nethub.exe`, `C:\a`, 20, true)
+	if !strings.Contains(on, "<Arguments>-hidden</Arguments>") {
+		t.Errorf("silent=true 时命令行应带 -hidden，实际：%s", on)
+	}
+	off := taskXML(`C:\a\nethub.exe`, `C:\a`, 20, false)
+	if strings.Contains(off, "-hidden") {
+		t.Errorf("silent=false 时不该出现 -hidden，实际：%s", off)
+	}
+	// 静默与延迟互不影响，要能同时存在
+	if !strings.Contains(on, "<Delay>PT20S</Delay>") {
+		t.Errorf("静默与延迟应当可以同时存在，实际：%s", on)
+	}
+}
+
 func TestTaskXMLDelay(t *testing.T) {
-	withDelay := taskXML(`C:\a\nethub.exe`, `C:\a`, 90)
+	withDelay := taskXML(`C:\a\nethub.exe`, `C:\a`, 90, false)
 	if !strings.Contains(withDelay, "<Delay>PT1M30S</Delay>") {
 		t.Error("delaySec=90 应写入 <Delay>PT1M30S</Delay>")
 	}
@@ -75,7 +92,7 @@ func TestTaskXMLDelay(t *testing.T) {
 		t.Error("Delay 必须在 LogonTrigger 内")
 	}
 	// 0 = 不延迟：整段省略（写 <Delay>PT0S</Delay> 也能用，但省略最不容易被挑刺）
-	noDelay := taskXML(`C:\a\nethub.exe`, `C:\a`, 0)
+	noDelay := taskXML(`C:\a\nethub.exe`, `C:\a`, 0, false)
 	if strings.Contains(noDelay, "<Delay>") {
 		t.Error("delaySec=0 时不应出现 Delay 元素")
 	}
@@ -97,7 +114,7 @@ func TestTaskXMLDelay(t *testing.T) {
 		t.Error("RestartOnFailure 必须在 Settings 内")
 	}
 	// 路径要转义，否则含 & 的目录会让整个任务建不起来
-	esc := taskXML(`C:\a&b\nethub.exe`, `C:\a&b`, 0)
+	esc := taskXML(`C:\a&b\nethub.exe`, `C:\a&b`, 0, false)
 	if !strings.Contains(esc, `C:\a&amp;b\nethub.exe`) {
 		t.Error("exe 路径里的 & 应当被转义")
 	}

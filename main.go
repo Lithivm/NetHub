@@ -240,7 +240,7 @@ func main() {
 		for _, st := range autostart.Plan(autostart.FormTask, svcAuto, svcErr, true) {
 			switch st {
 			case autostart.StepEnableTask:
-				if err := autostart.Enable(delay); err != nil {
+				if err := autostart.Enable(delay, autostart.Silent()); err != nil {
 					fatal("设置开机启动失败: %v", err)
 				}
 			case autostart.StepDisableService:

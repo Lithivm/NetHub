@@ -31,6 +31,30 @@ func Enabled() bool {
 	return err == nil
 }
 
+// Silent 报"开机自启是不是静默（托盘）形态"：读已装任务 XML 的 Arguments。
+// 以**任务本身**为准而不是另存一份配置 —— 用户直接用 schtasks 改过也只认现实。
+func Silent() bool {
+	out, err := winrun.Command("schtasks", "/query", "/tn", TaskName, "/xml").CombinedOutput()
+	if err != nil {
+		return false
+	}
+	return xmlHasHiddenArg(string(out))
+}
+
+// xmlHasHiddenArg 在任务 XML 里找 -hidden 参数（UTF-16 解出来的字符串可能被转义成 &quot; 等，
+// 这里只关心参数本身，所以做一次简单包含判断即可）。
+func xmlHasHiddenArg(s string) bool {
+	for _, line := range strings.Split(s, "\n") {
+		if !strings.Contains(line, "<Arguments>") {
+			continue
+		}
+		if strings.Contains(line, "-hidden") {
+			return true
+		}
+	}
+	return false
+}
+
 // Detail 返回计划任务的关键设置，用于界面展示。
 func Detail() string {
 	out, err := winrun.Command("schtasks", "/query", "/tn", TaskName, "/xml").CombinedOutput()
@@ -51,6 +75,9 @@ func Detail() string {
 	}
 	if strings.Contains(s, "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>") {
 		parts = append(parts, "无运行时长上限")
+	}
+	if xmlHasHiddenArg(s) {
+		parts = append(parts, "静默启动（托盘）")
 	}
 	if len(parts) == 0 {
 		return "（已安装）"
@@ -144,7 +171,11 @@ func iso8601Duration(sec int) string {
 
 // Enable 安装计划任务（delaySec = 登录后延迟秒数，0 = 立即启动），
 // 并清掉历史遗留的 HKCU\Run 值避免双实例。
-func Enable(delaySec int) error {
+//
+// silent = 静默启动：任务的命令行带 -hidden，界面起来直接收在托盘里（不弹主窗口）。
+// 它只是**任务参数**，不写进 config.yaml —— 换一份配置不该把"这台机器怎么开机启动"换掉，
+// 与 autostart 本身（任务存在与否）同一套语义。
+func Enable(delaySec int, silent bool) error {
 	removeRunValue()
 
 	exe, err := os.Executable()
@@ -161,7 +192,7 @@ func Enable(delaySec int) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(utf16BOM(taskXML(exe, filepath.Dir(exe), delaySec))); err != nil {
+	if _, err := tmp.Write(utf16BOM(taskXML(exe, filepath.Dir(exe), delaySec, silent))); err != nil {
 		tmp.Close()
 		return err
 	}
@@ -208,7 +239,11 @@ func utf16BOM(s string) []byte {
 // 现场那台 Vendor.HIS.Launcher 会按进程名杀进程，GUI 形态下被杀之后没人会再去点一下。
 // Interval=PT1M 是计划任务的最小粒度（秒级做不到），Count=3 就是**熔断**：
 // 拉起 3 次仍失败就不再拉（对“配置坏了导致的启动即崩”，不能无限重启把网络反复搞断）。
-func taskXML(exe, dir string, delaySec int) string {
+func taskXML(exe, dir string, delaySec int, silent bool) string {
+	args := ""
+	if silent {
+		args = "\n      <Arguments>-hidden</Arguments>"
+	}
 	delay := ""
 	if d := iso8601Duration(delaySec); d != "" {
 		delay = "\n      <Delay>" + d + "</Delay>"
@@ -249,7 +284,7 @@ func taskXML(exe, dir string, delaySec int) string {
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>` + xmlEsc(exe) + `</Command>
+      <Command>` + xmlEsc(exe) + `</Command>` + args + `
       <WorkingDirectory>` + xmlEsc(dir) + `</WorkingDirectory>
     </Exec>
   </Actions>

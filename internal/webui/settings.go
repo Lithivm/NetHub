@@ -70,7 +70,7 @@ func (b *Backend) SaveSettings(s SettingsView) error {
 	// 合计约 **5.6 秒的外部进程**，而实际需要的只有“延迟变了”这一种情况。
 	// （s.AutostartDelay == nil 时配置根本没改，old/new 相等，自动跳过。）
 	if newAutoDelay := int(cfg.AutostartDelayDur() / time.Second); newAutoDelay != oldAutoDelay && autostart.Enabled() {
-		if err := autostart.Enable(newAutoDelay); err != nil {
+		if err := autostart.Enable(newAutoDelay, autostart.Silent()); err != nil {
 			return err
 		}
 		b.refreshAutostart()
@@ -150,7 +150,8 @@ func (b *Backend) SetAutostart(on bool) error {
 	delay := int(b.a.Cfg.AutostartDelayDur() / time.Second)
 	var err error
 	if on {
-		err = autostart.Enable(delay)
+		// 重新装任务时保留用户选的"静默启动"（任务参数，不写进配置）
+		err = autostart.Enable(delay, autostart.Silent())
 	} else {
 		err = autostart.Disable()
 	}
@@ -162,6 +163,27 @@ func (b *Backend) SetAutostart(on bool) error {
 		b.a.Bus.Info("已设置开机自启（计划任务 %s，最高权限，登录后延迟 %d 秒静默启动）", autostart.TaskName, delay)
 	} else {
 		b.a.Bus.Info("已取消开机自启")
+	}
+	return nil
+}
+
+// SetAutostartSilent 切换"开机自启是否静默（以托盘形态）"。
+//
+// 实现 = 重装计划任务、命令行加/去 -hidden（界面进程识别它 → StartHidden）。
+// 没开开机自启时不做任何事：静默是自启的**参数**，没有自启就没有它可调。
+func (b *Backend) SetAutostartSilent(on bool) error {
+	if !autostart.Enabled() {
+		return nil
+	}
+	delay := int(b.a.Cfg.AutostartDelayDur() / time.Second)
+	if err := autostart.Enable(delay, on); err != nil {
+		return err
+	}
+	b.refreshAutostart()
+	if on {
+		b.a.Bus.Info("开机自启改为静默启动（以托盘形态）")
+	} else {
+		b.a.Bus.Info("开机自启改回正常启动（显示主窗口）")
 	}
 	return nil
 }

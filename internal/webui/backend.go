@@ -49,6 +49,7 @@ type Backend struct {
 	autoMu      sync.RWMutex
 	autoEnabled bool
 	autoDetail  string
+	autoSilent  bool
 
 	// 别的代理绕过覆盖的最后**确认**结果（clashWatch 后台刷新，界面只读结论）。
 	// 界面不现读的理由：GetState 每 1.5 秒调一次，现读会把注册表重写中的裸值挂成告警条。
@@ -199,7 +200,10 @@ type StateView struct {
 	HostsPath   string `json:"hostsPath"`
 	HostsInFile bool   `json:"hostsInFile"` // hosts 里已存在我们的标记区块
 	Autostart   bool   `json:"autostart"`
-	AutoDetail  string `json:"autoDetail"`
+	// AutostartSilent 开机自启是不是静默形态（以托盘启动，不弹主窗口）。
+	// 它只是计划任务的命令行参数（-hidden），不写进配置。
+	AutostartSilent bool   `json:"autostartSilent"`
+	AutoDetail      string `json:"autoDetail"`
 	// ReadOnly 引擎被别的进程拿着（服务版/另一实例），界面处于只读态；
 	// ReadOnlyWhy 是一句人话说明，直接显示给用户。
 	ReadOnly    bool   `json:"readOnly"`
@@ -372,27 +376,28 @@ func (b *Backend) GetState() StateView {
 	_, hostsInFile, _, _ := hostsmgr.Read()
 	readOnly, why := b.readOnlyState()
 	return StateView{
-		Running:       running,
-		Starting:      b.startingNow(),
-		Error:         errText,
-		PoolWarm:      warm,
-		PoolHits:      taken,
-		Relay:         relay,
-		TotalConns:    total,
-		ActiveConns:   active,
-		ConfigPath:    b.a.Cfg.Path(),
-		LogPath:       b.a.Bus.FilePath(),
-		Theme:         b.effectiveTheme(),
-		ThemePref:     b.a.Cfg.Theme(),
-		HostsPath:     hostsmgr.Path(),
-		HostsInFile:   hostsInFile,
-		Autostart:     b.autostartCached(),
-		AutoDetail:    b.autostartDetailCached(),
-		ReadOnly:      readOnly,
-		ReadOnlyWhy:   why,
-		DriverBlocked: b.a.DriverBlocked(),
-		DriverPath:    engine.DriverSysPath(),
-		RestartNeeded: b.a.RestartRequired(),
-		Notices:       b.Notices(),
+		Running:         running,
+		Starting:        b.startingNow(),
+		Error:           errText,
+		PoolWarm:        warm,
+		PoolHits:        taken,
+		Relay:           relay,
+		TotalConns:      total,
+		ActiveConns:     active,
+		ConfigPath:      b.a.Cfg.Path(),
+		LogPath:         b.a.Bus.FilePath(),
+		Theme:           b.effectiveTheme(),
+		ThemePref:       b.a.Cfg.Theme(),
+		HostsPath:       hostsmgr.Path(),
+		HostsInFile:     hostsInFile,
+		Autostart:       b.autostartCached(),
+		AutostartSilent: b.autostartSilentCached(),
+		AutoDetail:      b.autostartDetailCached(),
+		ReadOnly:        readOnly,
+		ReadOnlyWhy:     why,
+		DriverBlocked:   b.a.DriverBlocked(),
+		DriverPath:      engine.DriverSysPath(),
+		RestartNeeded:   b.a.RestartRequired(),
+		Notices:         b.Notices(),
 	}
 }

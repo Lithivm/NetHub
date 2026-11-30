@@ -138,12 +138,20 @@ func (b *Backend) rollbackEngine(wasRunning bool) {
 func (b *Backend) refreshAutostart() {
 	on := autostart.Enabled()
 	detail := ""
+	silent := false
 	if on {
 		detail = autostart.Detail()
+		silent = autostart.Silent()
 	}
 	b.autoMu.Lock()
-	b.autoEnabled, b.autoDetail = on, detail
+	b.autoEnabled, b.autoDetail, b.autoSilent = on, detail, silent
 	b.autoMu.Unlock()
+}
+
+func (b *Backend) autostartSilentCached() bool {
+	b.autoMu.RLock()
+	defer b.autoMu.RUnlock()
+	return b.autoSilent
 }
 
 func (b *Backend) autostartCached() bool {
