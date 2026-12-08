@@ -61,8 +61,8 @@ source: v1.1 移植自 另一个内部项目的 DESIGN.md；v2.0 随界面栈换
 | `--hairline-soft` | `#eeeef1` | 卡片内部分隔线 |
 | `--ink` | `#0a0a0a` | 标题、卡片标题、强调文字 |
 | `--body` | `#2a2a2a` | 正文 |
-| `--muted` | `#707073` | 次级说明（状态栏、提示） |
-| `--muted-soft` | `#a1a1a5` | 占位符、时间戳 |
+| `--muted` | `#686869` | 次级说明（状态栏、提示）；与 `--canvas-soft`/`--card-strong` 均达 AA 4.5:1 |
+| `--muted-soft` | `#6f6f72` | 占位符、时间戳、峰值/合计标签；与 `--canvas-soft` 达 AA 4.5:1 |
 | **`--primary`** | **`#1e3a8a`** | 主按钮、选中标签、当前项 |
 | `--primary-hover` | `#172554` | 悬停 / 按下 |
 | `--primary-soft` | `#eef2fb` | 主色的极浅底（标签、命中行） |
