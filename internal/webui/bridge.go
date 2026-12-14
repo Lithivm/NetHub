@@ -146,6 +146,11 @@ func (br *Bridge) onEngineEvent(name string, data json.RawMessage) {
 		}
 	}
 	wruntime.EventsEmit(ctx, name, v)
+	// 收到"收起"就把界面进程的工作集换出：托盘态物理内存降下来（私有提交不变）。
+	// 挂在事件里而不是各个隐藏路径上：三条收起路径（托盘、关闭键、系统关闭）都会 emit hidden。
+	if name == "hidden" {
+		br.scheduleWorkingSetTrim()
+	}
 }
 
 func (br *Bridge) setDown(why string) {

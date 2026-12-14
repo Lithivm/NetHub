@@ -62,3 +62,52 @@ func ChildrenByName(pid uint32, name string) int {
 	}
 	return n
 }
+
+// DescendantPIDsByName 列出 root 的**所有后代**（不限层级）里映像名等于 name 的进程 pid。
+//
+// 为什么要后代而不是直接子进程：WebView2 的浏览器进程是界面的直接子进程，但真正吃内存的
+// 渲染/GPU 进程是**孙进程**（挂在浏览器进程下）。只数直接孩子会漏掉它们，换出工作集就没效果。
+// 返回 nil 表示拿不到进程快照（调用方按"没有"处理，做不成事就算了，绝不能据此杀进程）。
+func DescendantPIDsByName(root uint32, name string) []uint32 {
+	h, _, _ := pCreateToolhelpSnapshot.Call(uintptr(th32csSnapProcess), 0)
+	if h == 0 || h == uintptr(^uintptr(0)) {
+		return nil
+	}
+	defer syscall.CloseHandle(syscall.Handle(h))
+
+	type ent struct {
+		ppid uint32
+		name string
+	}
+	procs := make(map[uint32]ent)
+	children := make(map[uint32][]uint32)
+	var e processEntry32
+	e.Size = uint32(unsafe.Sizeof(e))
+	r, _, _ := pProcess32First.Call(h, uintptr(unsafe.Pointer(&e)))
+	for r != 0 {
+		pid := e.ProcessID
+		procs[pid] = ent{ppid: e.ParentProcessID, name: syscall.UTF16ToString(e.ExeFile[:])}
+		children[e.ParentProcessID] = append(children[e.ParentProcessID], pid)
+		e.Size = uint32(unsafe.Sizeof(e))
+		r, _, _ = pProcess32Next.Call(h, uintptr(unsafe.Pointer(&e)))
+	}
+
+	seen := map[uint32]bool{root: true}
+	queue := []uint32{root}
+	var out []uint32
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, ch := range children[cur] {
+			if seen[ch] {
+				continue
+			}
+			seen[ch] = true
+			if strings.EqualFold(procs[ch].name, name) {
+				out = append(out, ch)
+			}
+			queue = append(queue, ch)
+		}
+	}
+	return out
+}

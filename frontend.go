@@ -103,7 +103,17 @@ func runFrontend(logDir, themeMode string, startHidden bool, parentPID uint32) {
 				WebView2ProcessCrash: "界面被外部程序结束了（常见：HIS/医保客户端清理 WebView2 缓存时会结束所有 msedgewebview2）。正在自动恢复…",
 			},
 		},
-		OnStartup: br.OnStartup,
+		OnStartup: func(ctx context.Context) {
+			br.OnStartup(ctx)
+			// 冷启动就是收着的（-hidden，静默自启）：也把工作集换出，别让它一开机就占着物理内存。
+			// 运行时再收起走另一条（收到 hidden 事件时），两条互不冲突。
+			if startHidden {
+				go func() {
+					time.Sleep(500 * time.Millisecond)
+					webui.TrimUIWorkingSet()
+				}()
+			}
+		},
 		OnBeforeClose: func(ctx context.Context) bool {
 			// 点 X = 收进托盘继续跑：托盘在引擎进程里（另一个进程，不受界面死活影响），
 			// 它能把窗口再叫回来。顺手告诉后端"我现在是收着的"（重启时照上次的样子起来）。

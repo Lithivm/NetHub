@@ -28,7 +28,7 @@ $run = Join-Path $root 'run'
 $logFile = Join-Path $run 'logs\nethub.log'
 if (-not $Out) { $Out = Join-Path $run 'memwatch.csv' }
 
-function Header { 'time,pid,uptime_s,workMB,privMB,handles,threads,cpu_s,total,active,names,fake_used,fake_cap,note' }
+function Header { 'time,pid,uptime_s,workMB,privMB,handles,threads,cpu_s,total,active,names,fake_used,fake_cap,note,ui_pid,ui_workMB,ui_privMB,wv_count,wv_workMB,wv_privMB' }
 if (-not (Test-Path $Out)) { Header | Set-Content $Out -Encoding UTF8 }
 
 # 引擎每 5 分钟写一行 `stats: total=.. active=.. names=.. fake=../..`；
@@ -75,13 +75,70 @@ function LastStats {
     return $null
 }
 
+# 每轮一次进程快照，把 nethub 与 msedgewebview2 的归属算清。
+#
+# 为什么不能靠命令行：实测 Get-CimInstance 读不到 nethub 的 CommandLine（全空），
+# 所以不能用 "-frontend" 区分引擎与界面。改用父进程链上溯：界面宿主一定挂着
+# msedgewebview2 子孙（浏览器/GPU/renderer/utility），引擎没有。于是
+#   uiPid     = 某个 msedgewebview2 沿父链第一个撞到的 nethub（界面宿主）
+#   wvPids    = 归到界面的全部 msedgewebview2 进程
+#   enginePid = 剩下的那个 nethub（引擎）
+# 现场同机可能还有别的 WebView2 程序（它们的父链上撞不到 nethub），自然被排除。
+function Get-TreeSnapshot {
+    $all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name -ErrorAction SilentlyContinue
+    if (-not $all) { return $null }
+    $byPid = @{}
+    foreach ($q in $all) { $byPid[[int]$q.ProcessId] = $q }
+    $nethubs = @($all | Where-Object { $_.Name -eq 'nethub.exe' } | ForEach-Object { [int]$_.ProcessId })
+    $uiPid = 0
+    $wvPids = New-Object System.Collections.Generic.List[int]
+    foreach ($wv in ($all | Where-Object { $_.Name -eq 'msedgewebview2.exe' })) {
+        $cur = [int]$wv.ProcessId
+        $guard = 0
+        while ($cur -ne 0 -and $byPid.ContainsKey($cur) -and $guard -lt 64) {
+            $pp = $byPid[$cur]
+            if ($pp.Name -eq 'nethub.exe') { $uiPid = $cur; $wvPids.Add([int]$wv.ProcessId); break }
+            $cur = [int]$pp.ParentProcessId
+            $guard++
+        }
+    }
+    $enginePid = 0
+    foreach ($np in $nethubs) { if ($np -ne $uiPid) { $enginePid = $np; break } }
+    if ($enginePid -eq 0 -and $nethubs.Count -gt 0) { $enginePid = $nethubs[0] }
+    return @{ enginePid = $enginePid; uiPid = $uiPid; wvPids = @($wvPids) }
+}
+
 # try/finally：Ctrl+C 中止也要把档位改回去（否则这台机器的日志就一直停在 verbose 了）
 try {
 $prevPid = 0
 $n = 0
 while ($true) {
     $n++
-    $p = Get-Process nethub -ErrorAction SilentlyContinue | Select-Object -First 1
+    $snap = Get-TreeSnapshot
+    $enginePid = if ($snap) { [int]$snap.enginePid } else { 0 }
+    $p = if ($enginePid -ne 0) { Get-Process -Id $enginePid -ErrorAction SilentlyContinue } else { $null }
+
+    # 界面进程树（宿主 + msedgewebview2 子进程）——量的是“托盘态到底占多少”，所以单独记，
+    # 不和引擎那几列混。ui_* 是宿主本身，wv_* 是它下面那串浏览器进程的合计。
+    $uiPid = if ($snap) { [int]$snap.uiPid } else { 0 }
+    $uiWork = -1; $uiPriv = -1; $wvCount = 0; $wvWork = -1; $wvPriv = -1
+    if ($uiPid -ne 0) {
+        $uiProc = Get-Process -Id $uiPid -ErrorAction SilentlyContinue
+        if ($uiProc) {
+            $uiWork = [math]::Round($uiProc.WorkingSet64 / 1MB, 1)
+            $uiPriv = [math]::Round($uiProc.PrivateMemorySize64 / 1MB, 1)
+        }
+        if ($snap.wvPids.Count -gt 0) {
+            $wv = @(Get-Process -Id $snap.wvPids -ErrorAction SilentlyContinue)
+            $wvCount = $wv.Count
+            if ($wvCount -gt 0) {
+                $wvWork = [math]::Round((($wv | Measure-Object WorkingSet64 -Sum).Sum) / 1MB, 1)
+                $wvPriv = [math]::Round((($wv | Measure-Object PrivateMemorySize64 -Sum).Sum) / 1MB, 1)
+            }
+        }
+    }
+    $uiCols = @($uiPid, $uiWork, $uiPriv, $wvCount, $wvWork, $wvPriv)
+
     if ($p) {
         $note = ''
         if ($prevPid -ne 0 -and $p.Id -ne $prevPid) { $note = 'RESTART' }
@@ -90,7 +147,7 @@ while ($true) {
         $up = 0
         try { $up = [int]((Get-Date) - $p.StartTime).TotalSeconds } catch {}
         $st = LastStats
-        $row = @(
+        $row = (@(
             (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),
             $p.Id, $up,
             [math]::Round($p.WorkingSet64 / 1MB, 1),
@@ -103,10 +160,10 @@ while ($true) {
             $(if ($st) { $st.fake } else { -1 }),
             $(if ($st) { $st.cap } else { -1 }),
             $note
-        ) -join ','
+        ) + $uiCols) -join ','
     } else {
         $prevPid = 0
-        $row = @((Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, -1, -1, 'NOPROC') -join ','
+        $row = (@((Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, -1, -1, 'NOPROC') + $uiCols) -join ','
     }
     Add-Content $Out $row -Encoding UTF8
 
@@ -114,12 +171,8 @@ while ($true) {
     Start-Sleep -Seconds $Every
 }
 } finally {
-    if ($null -ne $restore) {
-        Set-FileLevel $restore
-        if ($restore -eq '') {
-            Write-Host '日志文件档已恢复为“跟随屏幕档”（配置已热生效，不用重启）' -ForegroundColor DarkGray
-        } else {
-            Write-Host "日志文件档已切回 $restore（配置已热生效，不用重启）" -ForegroundColor DarkGray
-        }
+    if ($null -ne $restoreLevel) {
+        Set-LogLevel $restoreLevel
+        Write-Host "日志档位已切回 $restoreLevel（配置已热生效，不用重启）" -ForegroundColor DarkGray
     }
 }
