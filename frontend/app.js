@@ -43,8 +43,21 @@ function toast(title, text, kind = 'info') {
   if (text) t.appendChild(el('p', null, text));
   t.appendChild(el('span', 'toast-bar')); // 倒计时进度条，让“它什么时候会消失”看得见
   host.appendChild(t);
-  setTimeout(() => t.classList.add('is-out'), 4000);
-  setTimeout(() => t.remove(), 4300);
+  const ttl = kind === 'error' ? 8000 : 4000;
+  const timers = [
+    setTimeout(() => t.classList.add('is-out'), ttl),
+    setTimeout(() => t.remove(), ttl + 300),
+  ];
+  // 报错 toast 常常一句话说不全，且默认 4 秒就消失、还选不中 ——
+  // 左键点开详情弹窗看全文 + 一键复制（与 showEvidence 同一套路）。
+  if (kind === 'error') {
+    t.title = '点击查看全文并复制';
+    t.onclick = () => {
+      timers.forEach(clearTimeout);
+      t.remove();
+      showEvidence(title, text || '');
+    };
+  }
   return t;   // 调用方可能要晚一点补正文（见 saveSettings）
 }
 

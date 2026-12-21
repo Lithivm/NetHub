@@ -1046,12 +1046,13 @@ html.is-tray *::after {
   animation: toastbar 4.2s linear forwards;
 }
 .toast.warn .toast-bar { background: var(--warning); }
-.toast.error .toast-bar { background: var(--error); }
+.toast.error .toast-bar { background: var(--error); animation-duration: 8.3s; }
 .toast.success .toast-bar { background: var(--success); }
 @keyframes toastbar { from { width: 100%; } to { width: 0; } }
 @media (prefers-reduced-motion: reduce) { .toast .toast-bar { animation: none; width: 0; } }
 .toast.warn { border-left-color: var(--warning); }
-.toast.error { border-left-color: var(--error); }
+.toast.error { border-left-color: var(--error); pointer-events: auto; cursor: pointer; }
+.toast.error:hover { border-color: var(--error); }
 .toast.success { border-left-color: var(--success); }
 .toast h4 { margin: 0 0 2px; font-size: var(--fs-sm); color: var(--ink); }
 .toast p { margin: 0; font-size: var(--fs-xs); color: var(--muted); word-break: break-word; }

@@ -63,13 +63,22 @@ func (br *Bridge) Call(method string, args []any) (any, error) {
 	}
 	c := br.currentClient()
 	if c == nil {
+		// 启动时界面可能比连接循环早一步调到这里（连上要等 Dial 返回）。
+		// 别当场报错：稍等一会儿，连上就照常执行，避免启动时弹一串
+		// 「操作失败 open \\.\pipe\...」。
 		br.mu.RLock()
-		why := br.lastErr
+		wasUp := br.everUp
 		br.mu.RUnlock()
-		if why == "" {
-			why = "引擎进程不在"
+		wait := time.Second
+		if wasUp {
+			wait = 800 * time.Millisecond
 		}
-		return nil, errors.New(why + "（界面会每隔一会儿自动重连；隧道若已就绪仍在跑）")
+		if c = br.waitClient(wait); c == nil {
+			if wasUp {
+				return nil, errors.New("与引擎的连接断开了（界面正在自动重连；隧道若已就绪仍在跑）")
+			}
+			return nil, errors.New("引擎还没就绪（可能正在启动或重启，界面会自动重试）")
+		}
 	}
 	raw, err := c.Call(context.Background(), method, args...)
 	if err != nil {
@@ -180,6 +189,24 @@ func (br *Bridge) currentClient() *ipc.Client {
 	br.mu.RLock()
 	defer br.mu.RUnlock()
 	return br.client
+}
+
+// waitClient 等连接循环连上引擎（最多 timeout）。
+func (br *Bridge) waitClient(timeout time.Duration) *ipc.Client {
+	deadline := time.Now().Add(timeout)
+	for {
+		if c := br.currentClient(); c != nil {
+			return c
+		}
+		if time.Now().After(deadline) {
+			return nil
+		}
+		select {
+		case <-br.closed:
+			return nil
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 }
 
 // toast 借前端的 notify 事件弹一条应用内提示（app.js 里已有这个监听器）。
