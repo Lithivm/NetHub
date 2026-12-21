@@ -1056,6 +1056,17 @@ html.is-tray *::after {
 .toast.success { border-left-color: var(--success); }
 .toast h4 { margin: 0 0 2px; font-size: var(--fs-sm); color: var(--ink); }
 .toast p { margin: 0; font-size: var(--fs-xs); color: var(--muted); word-break: break-word; }
+.toast-copied {
+  position: absolute; top: var(--s2); right: var(--s2);
+  padding: 1px 6px; border-radius: 999px;
+  background: var(--success); color: #fff;
+  font-size: var(--fs-xs); line-height: 1.5;
+  opacity: 0; transform: translateY(-2px);
+  transition: opacity 140ms var(--ease-soft), transform 140ms var(--ease-soft);
+  pointer-events: none;
+}
+.toast-copied.is-fail { background: var(--error); }
+.toast-copied.is-show { opacity: 1; transform: none; }
 @keyframes slidein { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 
 /* ═══════════════ 模态框 ═══════════════ */

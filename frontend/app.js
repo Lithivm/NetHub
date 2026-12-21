@@ -52,16 +52,25 @@ function toast(title, text, kind = 'info') {
   t.addEventListener('contextmenu', async ev => {
     ev.preventDefault();
     const txt = [title, text].filter(Boolean).join('\n');
-    try { await navigator.clipboard.writeText(txt); }
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; }
     catch (_) {
       // WebView2 里 clipboard API 可能要权限：回退到“选中 + execCommand”
       const ta = document.createElement('textarea');
       ta.value = txt;
       ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); } catch (_) {}
+      try { ok = document.execCommand('copy'); } catch (_) {}
       ta.remove();
     }
+    // 在消息卡右上角冒一个小徽标，告诉用户真的复制到了
+    let badge = t.querySelector('.toast-copied');
+    if (!badge) { badge = el('span', 'toast-copied'); t.appendChild(badge); }
+    badge.textContent = ok ? '已复制' : '复制失败';
+    badge.classList.toggle('is-fail', !ok);
+    badge.classList.add('is-show');
+    clearTimeout(badge._tid);
+    badge._tid = setTimeout(() => badge.classList.remove('is-show'), 1500);
   });
   if (kind === 'error') {
     // 报错 toast 常常一句话说不全，左键点开详情弹窗看全文 + 一键复制。
