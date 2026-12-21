@@ -228,6 +228,7 @@ func (br *Bridge) serve(op string, args []json.RawMessage) (any, error) {
 	case uiOpShowWindow:
 		wruntime.WindowShow(ctx)
 		wruntime.WindowUnminimise(ctx)
+		forceForegroundSelf()
 		return nil, nil
 	case uiOpHideWindow:
 		wruntime.WindowHide(ctx)
@@ -283,6 +284,7 @@ func (br *Bridge) ShowWindowSelf() {
 	if ctx != nil {
 		wruntime.WindowShow(ctx)
 		wruntime.WindowUnminimise(ctx)
+		forceForegroundSelf()
 	}
 }
 
