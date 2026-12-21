@@ -1028,7 +1028,7 @@ html.is-tray *::after {
   z-index: 60; pointer-events: none;
 }
 .toast {
-  position: relative; overflow: hidden;
+  position: relative; overflow: hidden; pointer-events: auto;
   min-width: 260px; max-width: 380px;
   background: var(--card);
   border: 1px solid var(--hairline);
@@ -1051,7 +1051,7 @@ html.is-tray *::after {
 @keyframes toastbar { from { width: 100%; } to { width: 0; } }
 @media (prefers-reduced-motion: reduce) { .toast .toast-bar { animation: none; width: 0; } }
 .toast.warn { border-left-color: var(--warning); }
-.toast.error { border-left-color: var(--error); pointer-events: auto; cursor: pointer; }
+.toast.error { border-left-color: var(--error); cursor: pointer; }
 .toast.error:hover { border-color: var(--error); }
 .toast.success { border-left-color: var(--success); }
 .toast h4 { margin: 0 0 2px; font-size: var(--fs-sm); color: var(--ink); }

@@ -48,15 +48,31 @@ function toast(title, text, kind = 'info') {
     setTimeout(() => t.classList.add('is-out'), ttl),
     setTimeout(() => t.remove(), ttl + 300),
   ];
-  // 报错 toast 常常一句话说不全，且默认 4 秒就消失、还选不中 ——
-  // 左键点开详情弹窗看全文 + 一键复制（与 showEvidence 同一套路）。
+  // 所有提示都能右键直接复制（标题 + 正文），不用等弹窗、也不用拖选。
+  t.addEventListener('contextmenu', async ev => {
+    ev.preventDefault();
+    const txt = [title, text].filter(Boolean).join('\n');
+    try { await navigator.clipboard.writeText(txt); }
+    catch (_) {
+      // WebView2 里 clipboard API 可能要权限：回退到“选中 + execCommand”
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      ta.remove();
+    }
+  });
   if (kind === 'error') {
-    t.title = '点击查看全文并复制';
+    // 报错 toast 常常一句话说不全，左键点开详情弹窗看全文 + 一键复制。
+    t.title = '右键复制；左键查看全文';
     t.onclick = () => {
       timers.forEach(clearTimeout);
       t.remove();
       showEvidence(title, text || '');
     };
+  } else {
+    t.title = '右键复制';
   }
   return t;   // 调用方可能要晚一点补正文（见 saveSettings）
 }
