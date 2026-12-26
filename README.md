@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.jpg" alt="NetHub" width="300">
+  <img src="assets/logo.webp" alt="NetHub" width="320">
 </p>
 
 <h3 align="center">给指定网段装一条隐形代理</h3>
